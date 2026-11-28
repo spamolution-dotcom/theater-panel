@@ -233,10 +233,10 @@
     [/^com\.netflix\./, 'netflix', 'Netflix'], [/^com\.stremio\./, 'stremio', 'Stremio'],
     [/^com\.google\.android\.youtube/, 'youtube', 'YouTube'], [/^com\.teamsmart\.videomanager/, 'youtube', 'YouTube'], [/^org\.smarttube/, 'youtube', 'YouTube'], [/^io\.gh\.reisxd\.tizentube/, 'youtube', 'YouTube'], [/^(com\.brouken\.player|com\.mxtech\.videoplayer|org\.videolan\.vlc|org\.courville\.nova|is\.xyz\.mpv)/, 'stremio', 'Stremio'],
     [/^com\.amazon\.amazonvideo/, 'prime', 'Prime Video'], [/^com\.spotify\./, null, 'Spotify'], [/^com\.disney\./, null, 'Disney+'],
-    [/^com\.plexapp\./, null, 'Plex'], [/^com\.aspiro\.tidal/, null, 'TIDAL'], [/launcher/, null, 'Home screen'], [/mediashell/, null, 'Casting'],
+    [/^com\.plexapp\./, null, 'Plex'], [/^com\.aspiro\.tidal/, null, 'TIDAL'], [/^com\.nuvio\./, null, 'Nuvio'], [/launcher|projengmenu/, null, 'Home screen'], [/mediashell/, null, 'Casting'],
   ];
   // The apps worth naming on Now playing (web/lib/streamer.mjs). Anything else gets no name.
-  var MEDIA_NAMES = ['Netflix', 'Stremio', 'YouTube', 'Prime Video', 'Spotify', 'Disney+', 'Plex', 'TIDAL'];
+  var MEDIA_NAMES = ['Netflix', 'Stremio', 'YouTube', 'Prime Video', 'Spotify', 'Disney+', 'Plex', 'TIDAL', 'Nuvio'];
   var KEY_NAMES = { netflix: 'Netflix', stremio: 'Stremio', youtube: 'YouTube', prime: 'Prime Video' };
   var CAST_KEYS = { Netflix: 'netflix', YouTube: 'youtube', Stremio: 'stremio', 'Prime Video': 'prime' };
   function streamerNow(tv, cast) {
@@ -248,16 +248,26 @@
     var ca = attrs(c);
     var name = hit && !/mediashell/.test(pkg) ? hit[2] : ca.app_name || (hit ? hit[2] : 'An app');
     var key = (hit && hit[1]) || CAST_KEYS[ca.app_name] || null;
-    var same = Boolean(c) && (!hit || hit[2] === ca.app_name || ca.app_name === pkg || /mediashell|launcher/.test(pkg) || ca.app_name === 'Music Assistant');
+    var same = Boolean(c) && (!hit || hit[2] === ca.app_name || ca.app_name === pkg || /mediashell|launcher|projengmenu/.test(pkg) || ca.app_name === 'Music Assistant');
     var label = same && ca.app_name === 'Music Assistant' ? 'Music' : MEDIA_NAMES.indexOf(name) >= 0 ? name : '';
-    return { on: true, name: name, label: label, key: key, home: name === 'Home screen' && !same,
-      title: same ? ca.media_title || '' : '', artist: same ? ca.media_artist || ca.media_series_title || '' : '',
-      state: same ? c.state : null, cast: same ? c : null };
+    // On the Shield the play-state entity is ADB, which says "playing" for the whole box (Play Store,
+    // the Projectivy launcher), not for the app. Trust it only for the named media apps and Cast.
+    var trust = !(c && typeof ca.adb_response === 'string') || Boolean(label) || /mediashell/.test(pkg);
+    var live = same && trust;
+    return { on: true, name: name, label: label, key: key, home: name === 'Home screen' && !live,
+      title: live ? ca.media_title || '' : '', artist: live ? ca.media_artist || ca.media_series_title || '' : '',
+      state: live ? c.state : null, cast: live ? c : null };
   }
   function castVideo(cast) {
     if (!cast || ['playing', 'paused'].indexOf(cast.state) < 0) return false;
     var a = attrs(cast);
     if (a.media_content_type === 'music') return false;
+    // The Shield's ADB entity says "playing" for the whole box: only believe it for named media apps and Cast.
+    if (typeof a.adb_response === 'string') {
+      var pkg = a.app_id || '', named = false;
+      for (var i = 0; i < STREAM_APPS.length; i++) if (STREAM_APPS[i][0].test(pkg)) { named = MEDIA_NAMES.indexOf(STREAM_APPS[i][2]) >= 0; break; }
+      if (!named && !/mediashell/.test(pkg)) return false;
+    }
     return !/music assistant|spotify/i.test(a.app_name || '');
   }
   function playbackState() {
