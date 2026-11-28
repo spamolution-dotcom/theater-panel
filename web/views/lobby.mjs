@@ -592,7 +592,7 @@ function Cinema() {
   const gaming = useStore((s) => gamingOn(s.states, s.entities));
   const isUp = (st) => Boolean(st) && !['off', 'unavailable', 'unknown', 'standby'].includes(st.state);
   const cast = useEntity(e.streamerCast);
-  const appName = isUp(tv) ? streamerNow(tv, cast).name : '';
+  const appName = isUp(tv) ? streamerNow(tv, cast).label || 'On' : '';
   const vol = Math.round((avr?.attributes?.volume_level || 0) * 100);
   const src = avr?.attributes?.source;
   const players = usePlayers();

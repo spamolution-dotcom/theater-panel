@@ -254,9 +254,18 @@ function useMedia() {
   const session = useStore((s) => (s.ui?.theaterSessions ? s.sessions?.[0] : undefined));
   const now = streamerNow(tv, castSt);
   const state = useStore((s) => (session ? (session.music ? session.state : playbackState(s)) : now.state || playbackState(s)));
-  const shown = roomOn && Boolean(session || isUp(tv));
+  // Now playing only while something actually plays or is paused (film, show, YouTube, music),
+  // not for the home screen or an app that's just open.
+  const shown = roomOn && Boolean(session || isUp(tv)) && ['playing', 'paused'].includes(state) && (Boolean(session) || !now.home);
   const active = shown && !session?.music && ['playing', 'paused'].includes(state) && (Boolean(session) || !now.home);
   return { e, tv, session, now, state, shown, active };
+}
+
+// The reader-friendly app name for what's playing, or '' when it isn't worth naming.
+const KEY_NAMES = { netflix: 'Netflix', stremio: 'Stremio', youtube: 'YouTube', prime: 'Prime Video' };
+function nowLabel(session, now) {
+  if (session?.id === 'tidal') return 'TIDAL';
+  return now?.label || KEY_NAMES[session?.app] || '';
 }
 
 function NowPlaying({ onTab, inRemote }) {
@@ -270,15 +279,16 @@ function NowPlaying({ onTab, inRemote }) {
 
   const a = tv?.attributes || {};
   const app = session?.app || now.key;
-  const title = session?.showTitle || session?.title || now.title || a.media_title || now.name;
-  const sub = session?.showTitle ? `S${session.season} · E${session.episode} ${session.title}` : session?.artist ? session.artist : now.title ? [now.artist, now.name].filter(Boolean).join(' · ') : '';
+  const appName = nowLabel(session, now);
+  const title = session?.showTitle || session?.title || now.title || a.media_title || appName || 'On the TV';
+  const sub = session?.showTitle ? `S${session.season} · E${session.episode} ${session.title}` : session?.artist ? session.artist : now.title ? now.artist : '';
   const dur = session?.duration ? session.duration / 1000 : now.cast?.attributes?.media_duration || a.media_duration || null;
   let pos = null;
   if (session?.viewOffset != null) pos = session.viewOffset / 1000 + (playing ? (Date.now() - sessionsAt) / 1000 : 0);
   else pos = livePosition(now.cast || tv);
   const left = dur && pos != null && dur - pos > 1 ? dur - pos : null;
   const fmt = soundFormat(avr?.attributes?.sound_mode_raw);
-  const label = playing ? 'Now playing' : state === 'paused' ? 'Paused' : state === 'choosing' ? 'Pick a stream on the TV' : now.home ? 'Nothing playing' : 'On the TV';
+  const label = `${playing ? 'Now playing' : 'Paused'}${appName ? ` · ${appName}` : ''}`;
   const vol = avr?.attributes?.volume_level;
   const muted = Boolean(avr?.attributes?.is_volume_muted);
   const t = (cmd, extra) => act({ action: 'transport', cmd, ...extra });
@@ -407,7 +417,7 @@ function Devices() {
   const devices = [
     { id: 'projector', name: 'Projector', icon: 'projector', ok: isUp(proj), note: isUp(proj) ? 'On' : 'Off' },
     { id: 'denon', name: 'Denon', icon: 'receiver', ok: isUp(avr), note: isUp(avr) ? `On · ${vol}` : 'Off' },
-    { id: 'chromecast', name: PLAYER_SHORT[e.player] || 'Streamer', icon: playerIcon(e.player), ok: isUp(tv), note: streamerNow(tv, cast).name },
+    { id: 'chromecast', name: PLAYER_SHORT[e.player] || 'Streamer', icon: playerIcon(e.player), ok: isUp(tv), note: streamerNow(tv, cast).label || 'On' },
   ];
   return html`<section>
     <div class="r-h2"><h2>Devices</h2></div>
@@ -627,7 +637,7 @@ function TvRemote({ onTab }) {
   const { e, tv, session, now, active } = useMedia();
   const avr = useEntity(e.avr);
   const roomOn = useRoomOn();
-  const appName = now.name;
+  const appName = active ? nowLabel(session, now) : now.label;
   const key = (k) => act({ action: 'tv_key', key: k });
   const t = (cmd) => act({ action: 'transport', cmd });
   const vol = avr?.attributes?.volume_level;
@@ -635,7 +645,7 @@ function TvRemote({ onTab }) {
   // While a film or show plays: Now playing first (pause and volume are what people reach for),
   // then the pad (menus, Next episode), then what it is and who's in it.
   return html`<div class="r-page">
-    <${Top} title=${active ? 'Now playing' : 'TV Remote'} kicker=${`${active ? `${appName} · ` : ''}${PLAYER_NAMES[e.player] || 'Google TV Streamer'}${active ? '' : ` · ${appName}`}`}><${StatusChip} /><//>
+    <${Top} title=${active ? 'Now playing' : 'TV Remote'} kicker=${(active ? [appName, PLAYER_NAMES[e.player] || 'Google TV Streamer'] : [PLAYER_NAMES[e.player] || 'Google TV Streamer', appName]).filter(Boolean).join(' · ')}><${StatusChip} /><//>
     ${!isUp(tv) && html`<div class="r-note" style="margin:0 0 6px">The Streamer is off. ${roomOn ? 'Turn it on under Devices on Home.' : 'Start the cinema first.'}</div>`}
     ${active && html`<${NowPlaying} onTab=${onTab} inRemote />`}
     ${active && session && /^tt\d+:\d+:\d+$/.test(session.id || '') && session.app !== 'nuvio' && html`<${EpisodeNav} id=${session.id} key=${session.id} />`}

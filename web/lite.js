@@ -233,11 +233,14 @@
     [/^com\.netflix\./, 'netflix', 'Netflix'], [/^com\.stremio\./, 'stremio', 'Stremio'],
     [/^com\.google\.android\.youtube/, 'youtube', 'YouTube'], [/^com\.teamsmart\.videomanager/, 'youtube', 'YouTube'], [/^org\.smarttube/, 'youtube', 'YouTube'], [/^io\.gh\.reisxd\.tizentube/, 'youtube', 'YouTube'], [/^(com\.brouken\.player|com\.mxtech\.videoplayer|org\.videolan\.vlc|org\.courville\.nova|is\.xyz\.mpv)/, 'stremio', 'Stremio'],
     [/^com\.amazon\.amazonvideo/, 'prime', 'Prime Video'], [/^com\.spotify\./, null, 'Spotify'], [/^com\.disney\./, null, 'Disney+'],
-    [/^com\.plexapp\./, null, 'Plex'], [/launcher/, null, 'Home screen'], [/mediashell/, null, 'Casting'],
+    [/^com\.plexapp\./, null, 'Plex'], [/^com\.aspiro\.tidal/, null, 'TIDAL'], [/launcher/, null, 'Home screen'], [/mediashell/, null, 'Casting'],
   ];
+  // The apps worth naming on Now playing (web/lib/streamer.mjs). Anything else gets no name.
+  var MEDIA_NAMES = ['Netflix', 'Stremio', 'YouTube', 'Prime Video', 'Spotify', 'Disney+', 'Plex', 'TIDAL'];
+  var KEY_NAMES = { netflix: 'Netflix', stremio: 'Stremio', youtube: 'YouTube', prime: 'Prime Video' };
   var CAST_KEYS = { Netflix: 'netflix', YouTube: 'youtube', Stremio: 'stremio', 'Prime Video': 'prime' };
   function streamerNow(tv, cast) {
-    if (!isUp(tv)) return { on: false, name: 'Off', key: null };
+    if (!isUp(tv)) return { on: false, name: 'Off', label: '', key: null };
     var pkg = attrs(tv).app_id || '';
     var hit = null;
     for (var i = 0; i < STREAM_APPS.length; i++) if (STREAM_APPS[i][0].test(pkg)) { hit = STREAM_APPS[i]; break; }
@@ -246,7 +249,8 @@
     var name = hit && !/mediashell/.test(pkg) ? hit[2] : ca.app_name || (hit ? hit[2] : 'An app');
     var key = (hit && hit[1]) || CAST_KEYS[ca.app_name] || null;
     var same = Boolean(c) && (!hit || hit[2] === ca.app_name || ca.app_name === pkg || /mediashell|launcher/.test(pkg) || ca.app_name === 'Music Assistant');
-    return { on: true, name: name, key: key, home: name === 'Home screen' && !same,
+    var label = same && ca.app_name === 'Music Assistant' ? 'Music' : MEDIA_NAMES.indexOf(name) >= 0 ? name : '';
+    return { on: true, name: name, label: label, key: key, home: name === 'Home screen' && !same,
       title: same ? ca.media_title || '' : '', artist: same ? ca.media_artist || ca.media_series_title || '' : '',
       state: same ? c.state : null, cast: same ? c : null };
   }
@@ -271,7 +275,9 @@
     var session = S.ui && S.ui.theaterSessions ? S.sessions[0] : undefined;
     var now = streamerNow(tv, st(e.streamerCast));
     var state = session ? playbackState() : now.state || playbackState();
-    var shown = roomOn() && Boolean(session || isUp(tv));
+    // Now playing only while something actually plays or is paused (film, show, YouTube, music),
+    // not for the home screen or an app that's just open.
+    var shown = roomOn() && Boolean(session || isUp(tv)) && (state === 'playing' || state === 'paused') && (Boolean(session) || !now.home);
     // Music cast to the Streamer is the Music tab's, not a film.
     var music = (session && session.music) || (!session && now.cast && !castVideo(now.cast));
     var active = shown && !music && (state === 'playing' || state === 'paused') && (Boolean(session) || !now.home);
@@ -393,6 +399,16 @@
     return '<div class="poster"><div class="fallback">' + esc(title) + '</div>' + (src ? '<img src="' + esc(imgSrc(src)) + '" alt="">' : '') + (extra || '') + '</div>';
   }
 
+  // The reader-friendly app name for what's playing, or '' when it isn't worth naming.
+  function nowLabel(m) {
+    var s = m.session;
+    if (s && s.id === 'tidal') return 'TIDAL';
+    return (m.now && m.now.label) || (s && KEY_NAMES[s.app]) || '';
+  }
+  function playerKicker(m) {
+    return [m.active ? nowLabel(m) : '', PLAYER_NAMES[S.entities.player] || 'Google TV Streamer', m.active ? '' : m.now.label].filter(Boolean).join(' · ');
+  }
+
   function nowPlaying(inRemote) {
     var m = media();
     if (!m.shown) return '';
@@ -401,14 +417,15 @@
     var playing = m.state === 'playing';
     var a = attrs(tv);
     var app = (session && session.app) || now.key;
-    var title = (session && (session.showTitle || session.title)) || now.title || a.media_title || now.name;
-    var sub = session && session.showTitle ? 'S' + session.season + ' · E' + session.episode + ' ' + session.title : session && session.artist ? session.artist : now.title ? [now.artist, now.name].filter(Boolean).join(' · ') : '';
+    var appName = nowLabel(m);
+    var title = (session && (session.showTitle || session.title)) || now.title || a.media_title || appName || 'On the TV';
+    var sub = session && session.showTitle ? 'S' + session.season + ' · E' + session.episode + ' ' + session.title : session && session.artist ? session.artist : now.title ? now.artist : '';
     var dur = session && session.duration ? session.duration / 1000 : attrs(now.cast).media_duration || a.media_duration || null;
     var pos = null;
     if (session && session.viewOffset != null) pos = session.viewOffset / 1000 + (playing ? (Date.now() - S.sessionsAt) / 1000 : 0);
     else pos = livePosition(now.cast || tv);
     var left = dur && pos != null && dur - pos > 1 ? dur - pos : null;
-    var label = playing ? 'Now playing' : m.state === 'paused' ? 'Paused' : m.state === 'choosing' ? 'Pick a stream on the TV' : now.home ? 'Nothing playing' : 'On the TV';
+    var label = (playing ? 'Now playing' : 'Paused') + (appName ? ' · ' + appName : '');
     var vol = attrs(avr).volume_level;
     var muted = Boolean(attrs(avr).is_volume_muted);
     var art = session && session.poster ? '<img src="' + esc(imgSrc(session.poster)) + '" alt="">' : app ? '<img class="app" src="/assets/apps/' + esc(app) + '.png" alt="">' : icon('tv', 34);
@@ -491,7 +508,7 @@
     return [
       { id: 'projector', name: 'Projector', icon: 'projector', ok: isUp(proj), note: isUp(proj) ? 'On' : 'Off' },
       { id: 'denon', name: 'Denon', icon: 'receiver', ok: isUp(avr), note: isUp(avr) ? 'On · ' + vol : 'Off' },
-      { id: 'chromecast', name: PLAYER_SHORT[e.player] || 'Streamer', icon: e.player === 'shield' ? 'shield' : 'cast', ok: isUp(tv), note: isUp(tv) ? streamerNow(tv, st(e.streamerCast)).name || 'On' : 'Off' },
+      { id: 'chromecast', name: PLAYER_SHORT[e.player] || 'Streamer', icon: e.player === 'shield' ? 'shield' : 'cast', ok: isUp(tv), note: isUp(tv) ? streamerNow(tv, st(e.streamerCast)).label || 'On' : 'Off' },
     ];
   }
   function devicesNote() {
@@ -652,7 +669,7 @@
     var vol = attrs(avr).volume_level;
     var muted = Boolean(attrs(avr).is_volume_muted);
     var session = m.session;
-    var kicker = (m.active ? m.now.name + ' · ' : '') + (PLAYER_NAMES[S.entities.player] || 'Google TV Streamer') + (m.active ? '' : ' · ' + m.now.name);
+    var kicker = playerKicker(m);
     var note = !isUp(m.tv) ? '<div class="l-note">The Streamer is off. ' + (roomOn() ? 'Turn it on under Devices on Home.' : 'Start the cinema first.') + '</div>' : '';
     var offOk = roomOn() || gaming();
     var sleepOk = roomOn();
@@ -908,7 +925,7 @@
     var sid = (session && session.id) || '';
     var it = /^tt\d+/.test(sid) ? load('item:' + sid, function () { return get('/api/plex/item/' + encodeURIComponent(sid)).catch(function () { return null; }); }).v : null;
     var app = (session && session.app) || now.key;
-    var title = (session && (session.showTitle || session.title)) || now.title || a.media_title || now.name;
+    var title = (session && (session.showTitle || session.title)) || now.title || a.media_title || nowLabel(m) || 'On the TV';
     var sub = session && session.showTitle ? 'S' + session.season + ' · E' + session.episode + ' · ' + session.title : session && session.artist ? session.artist : now.title && now.artist ? now.artist : '';
     var dur = session && session.duration ? session.duration / 1000 : ca.media_duration || a.media_duration || null;
     var pos = session && session.viewOffset != null ? session.viewOffset / 1000 + (playing ? (Date.now() - S.sessionsAt) / 1000 : 0) : livePosition(now.cast || tv);
@@ -963,7 +980,7 @@
     var note = !isUp(m.tv) ? '<div class="l-note">The Streamer is off. ' + (roomOn() ? 'Turn it on under Devices on Home.' : 'Start the cinema first.') + '</div>' : '';
     var list = kids() ? APPS.filter(function (a) { return a.id === 'netflix'; }) : APPS;
     return [
-      ['r-top', top('Remote', (PLAYER_NAMES[S.entities.player] || 'Google TV Streamer') + ' · ' + m.now.name, statusChip())],
+      ['r-top', top('Remote', playerKicker(m), statusChip())],
       ['r-note', note],
       ['r-main', '<div class="l-rmain">' + dpad('big') + '<div class="rr"><div class="l-keys k2">' +
         '<button type="button" data-a="key" data-v="back">' + icon('left', 20) + 'Back</button>' +
@@ -1879,7 +1896,7 @@
   }
   function camBackLabel() { return U.tab === 'home' ? 'Back to Home' : U.tab === 'remote' && media().active ? 'Back to Now Showing' : U.tab === 'remote' ? 'Back to Remote' : 'Back'; }
   function camBig() {
-    var m = media(), title = m.active ? ((m.session && (m.session.showTitle || m.session.title)) || (m.now && (m.now.title || m.now.name)) || '') : '';
+    var m = media(), title = m.active ? ((m.session && (m.session.showTitle || m.session.title)) || (m.now && (m.now.title || nowLabel(m))) || '') : '';
     kSet('hd', $k.querySelector('.k-hd'), '<div class="tx"><div class="kick">' + esc(camName()) + '\'s room · live</div><h1>' + esc(camName()) + '</h1></div><div class="bt">' +
       '<button type="button" class="k-btn" data-a="kstop">' + icon('x', 20, 2.4) + 'Stop camera</button>' +
       '<button type="button" class="k-back" data-a="kback">' + icon('left', 22, 2.4) + esc(camBackLabel()) + '</button></div>');
