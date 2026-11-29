@@ -638,7 +638,7 @@ function TvRemote({ onTab }) {
     <${Top} title=${active ? 'Now playing' : 'TV Remote'} kicker=${`${active ? `${appName} · ` : ''}${PLAYER_NAMES[e.player] || 'Google TV Streamer'}${active ? '' : ` · ${appName}`}`}><${StatusChip} /><//>
     ${!isUp(tv) && html`<div class="r-note" style="margin:0 0 6px">The Streamer is off. ${roomOn ? 'Turn it on under Devices on Home.' : 'Start the cinema first.'}</div>`}
     ${active && html`<${NowPlaying} onTab=${onTab} inRemote />`}
-    ${active && session && /^tt\d+:\d+:\d+$/.test(session.id || '') && html`<${EpisodeNav} id=${session.id} key=${session.id} />`}
+    ${active && session && /^tt\d+:\d+:\d+$/.test(session.id || '') && session.app !== 'nuvio' && html`<${EpisodeNav} id=${session.id} key=${session.id} />`}
     ${active && !session && now.key === 'youtube' && html`<${VideoNav} />`}
     <div class=${`r-pad${active ? ' sm' : ''}`}>
       <button type="button" class="up" aria-label="Up" onClick=${() => key('up')}><${Icon} name="chev" size=${30} w=${2.6} /></button>

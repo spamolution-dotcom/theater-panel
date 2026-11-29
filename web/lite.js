@@ -681,7 +681,7 @@
       ['r-top', top(m.active ? 'Now playing' : 'TV Remote', kicker, statusChip())],
       ['r-note', note],
       ['r-np', m.active ? nowPlaying(true) : ''],
-      ['r-eps', m.active && /^tt\d+:\d+:\d+$/.test(sid) ? episodeNav(sid) : m.active && !session && m.now.key === 'youtube' ? videoNav() : ''],
+      ['r-eps', m.active && /^tt\d+:\d+:\d+$/.test(sid) && session.app !== 'nuvio' ? episodeNav(sid) : m.active && !session && m.now.key === 'youtube' ? videoNav() : ''],
       ['r-pad', pad],
       ['r-about', m.active && /^tt\d+/.test(sid) ? about(sid) : ''],
     ];
@@ -928,7 +928,7 @@
       (it && it.summary ? '<p class="syn">' + esc(it.summary) + '</p>' : '') + '</div>' +
       (left != null ? '<div class="ends"><span>Ends at</span><b>' + endsAt(left * 1000).replace(/ (am|pm)$/, '') + '</b></div>' : '') + '</div>' +
       (dur && pos != null ? '<div class="l-bar"><i style="width:' + Math.min(100, (pos / dur) * 100) + '%"></i></div><div class="l-times"><span>' + mmss(pos) + '</span><span>' + (left != null ? mmss(left) + ' left' : '') + '</span></div>' : '');
-    var nav = /^tt\d+:\d+:\d+$/.test(sid) ? episodeNav(sid) : !session && now.key === 'youtube' ? videoNav() : '';
+    var nav = /^tt\d+:\d+:\d+$/.test(sid) && session.app !== 'nuvio' ? episodeNav(sid) : !session && now.key === 'youtube' ? videoNav() : '';
     var tp = '<div class="l-tp' + (nav ? ' tight' : '') + '"><div class="row">' +
       '<button type="button" class="sk" data-a="t" data-v="back10">−10</button>' +
       '<button type="button" class="pp" data-a="t" data-v="play_pause" aria-label="' + (playing ? 'Pause' : 'Play') + '">' + (playing ? pauseIcon(44) : playIcon(44)) + '</button>' +

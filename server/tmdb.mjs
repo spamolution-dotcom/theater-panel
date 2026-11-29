@@ -78,6 +78,28 @@ export async function neighbours(id) {
 // A series: its seasons, what aired last and what airs next. Cached for six hours.
 export const tv = (id) => remember(`tv:${id}`, 6 * 3600e3, () => api(`/tv/${Number(id)}`));
 
+// ---------- a title by its poster ----------
+
+// The IMDb id of a title another app is playing (Nuvio on the Shield), found by name and
+// confirmed by its poster: Nuvio's Google Cast picture is TMDB's own poster file
+// ("/abc.jpg"), so only a search result with that same file counts. A name alone can pick the
+// wrong title (a 2019 film over a 2022 series of the same name), and the poster can't.
+// null when nothing matches, or with no TMDB key. Cached for a day.
+export async function imdbByPoster({ series, title, year, posterFile }) {
+  if (!title || !/^\/[\w-]+\.(jpg|jpeg|png|webp)$/i.test(String(posterFile || ''))) return null;
+  return remember(`byposter:${series ? 's' : 'm'}:${title}:${year || ''}:${posterFile}`, 24 * 3600e3, async () => {
+    const kind = series ? 'tv' : 'movie';
+    const params = { query: title, include_adult: 'false' };
+    if (year && !series) params.year = String(year);
+    let hit = (await api(`/search/${kind}`, params)).results?.find((r) => r.poster_path === posterFile);
+    // A film's year on Nuvio can differ from TMDB's release year by one: search without it once.
+    if (!hit && params.year) hit = (await api(`/search/${kind}`, { query: title, include_adult: 'false' })).results?.find((r) => r.poster_path === posterFile);
+    if (!hit) return null;
+    const ids = await api(`/${kind}/${hit.id}/external_ids`);
+    return /^tt\d{5,10}$/.test(ids?.imdb_id || '') ? ids.imdb_id : null;
+  });
+}
+
 // ---------- who's in it ----------
 
 // The cast of a film or series by its IMDb id, with character names and photos, for the phone's

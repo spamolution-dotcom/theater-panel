@@ -272,6 +272,11 @@ separate page laid out for phones; the wall panel is unchanged.
   volume) on top, the pad under it, then **About** (synopsis, genres) and **Cast** with character
   names and photos (from TMDB when `tmdb_api_key` is set; Stremio's names otherwise). About and
   Cast are for Stremio titles; Netflix and YouTube show the card and the pad.
+- **Nuvio** on the Shield shows the same way: title, episode, length, progress and poster come
+  from the Shield's Google Cast entity (`media_player.shield_3`), and pause and −10 / +30 go
+  through it too. With `tmdb_api_key` set, the panel finds the title's IMDb id on TMDB by name,
+  confirmed by Nuvio's poster, which adds the artwork, About and Cast. Previous / Next episode
+  stay hidden for Nuvio, as they open episodes in Stremio.
 - For a Stremio show, **Previous** and **Next** episode (across seasons) sit under the card. Two
   taps, as it ends what's on. It opens the episode like Watch does: the stream list comes up, or
   the first stream plays with auto-play on (which may not be the same source as now; Stremio's

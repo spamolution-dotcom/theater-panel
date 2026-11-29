@@ -642,6 +642,15 @@ export function stremioNow(ha) {
 // Ask the player for its play state now instead of at its next poll (the Shield's ADB entity).
 const refreshPlayState = (ha) => ha.callService('homeassistant', 'update_entity', {}, { target: { entity_id: config.entities.streamerCast } }).catch(() => {});
 
+// The Shield's Google Cast entity while Nuvio is playing or paused on it (else null).
+function nuvioCast(ha) {
+  const e = config.entities;
+  if (e.player !== 'shield' || !e.shield?.alsoCast) return null;
+  const c = ha.states[e.shield.alsoCast];
+  if (!c || !['playing', 'paused', 'buffering'].includes(c.state)) return null;
+  return /nuvio/i.test(c.attributes?.app_name || '') ? c : null;
+}
+
 export function castNow(ha) {
   const c = ha.states[config.entities.streamerCast];
   if (!c || !['playing', 'paused', 'buffering'].includes(c.state)) return null;
@@ -664,9 +673,11 @@ async function streamerTransport(ha, body) {
   if (['play_pause', 'play', 'pause', 'stop', 'seek_rel'].includes(body.cmd)) await wakeStreamer(ha);
   // Stremio's player ignores the remote's fast-forward and rewind keys, but takes play/pause and
   // seek from Google Cast: use that whenever Cast reports Stremio playing or paused.
-  const cast = castNow(ha);
+  // Nuvio on the Shield takes them from the Shield's own Google Cast entity the same way.
+  const nuvio = !castNow(ha) ? nuvioCast(ha) : null;
+  const cast = castNow(ha) || nuvio;
   if (cast) {
-    const target = { entity_id: e.streamerCast };
+    const target = { entity_id: nuvio ? e.shield.alsoCast : e.streamerCast };
     const svc = { play_pause: 'media_play_pause', play: 'media_play', pause: 'media_pause', stop: 'media_stop' }[body.cmd];
     if (svc) return ha.callService('media_player', svc, {}, { target });
     if (body.cmd === 'seek_rel') {

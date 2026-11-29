@@ -163,7 +163,7 @@ export function Showtime() {
       </div>
       ${board ? html`<div style="flex-grow:1;display:flex;gap:28px;min-height:0">
         <div class="st-side st-scenes">${interBtn}${lightsBtn}${sleepBtn}</div>
-        <div class="tp-card">${/^tt\d+:\d+:\d+$/.test(session?.id || '') ? html`<${HallEpisodes} id=${session.id} key=${session.id} />` : castApp === 'youtube' ? html`<${HallVideos} />` : null}${transport}
+        <div class="tp-card">${/^tt\d+:\d+:\d+$/.test(session?.id || '') && session.app !== 'nuvio' ? html`<${HallEpisodes} id=${session.id} key=${session.id} />` : castApp === 'youtube' ? html`<${HallVideos} />` : null}${transport}
           <div class="tp-vol">${volDownBtn}${volBox}${volUpBtn}${muteBtn}</div>
         </div>
         <div class="st-side st-scenes">${aisleTile}${offTile}${fullTile}</div>
