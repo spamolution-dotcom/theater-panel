@@ -18,7 +18,7 @@ import * as sleep from './sleep.mjs';
 import * as albumColours from './albumcolours.mjs';
 import * as seasonal from './seasonal.mjs';
 import * as wrapped from './wrapped.mjs';
-import { initImageCache, serveImage, extImage } from './images.mjs';
+import { initImageCache, serveImage, extImage, tmdbImage } from './images.mjs';
 import * as youtube from './youtube.mjs';
 import * as tidal from './tidal.mjs';
 import { musicHome } from './ma.mjs';
@@ -30,6 +30,7 @@ import * as vote from './vote.mjs';
 import * as tonight from './tonight.mjs';
 import * as guest from './guest.mjs';
 import * as tmdb from './tmdb.mjs';
+import * as nuvio from './nuvio.mjs';
 import * as seat from './seat.mjs';
 import { netList, clientIp } from './net.mjs';
 import { versions } from './version.mjs';
@@ -299,6 +300,8 @@ function streamerSessions() {
     return [{ id: 'tidal', type: 'track', music: true, state: t.state, title: a.media_title, artist: [a.media_artist, a.media_album_name].filter(Boolean).join(' · ') || undefined,
       viewOffset: Math.round((a.media_position || 0) * 1000), duration: a.media_duration ? Math.round(a.media_duration * 1000) : 0, poster: a.entity_picture || undefined }];
   }
+  // Nuvio on the Shield: what its Google Cast entity says (server/nuvio.mjs), shown like Stremio.
+  if (app === nuvio.NUVIO_APP) return nuvioSessions();
   const external = EXTERNAL_PLAYERS.test(app || '');
   if (app !== STREMIO_APP && !external) return [];
   const l = lastLaunched();
@@ -385,6 +388,33 @@ function streamerSessions() {
     return [{ id: l.id, type: l.type, app: 'stremio', state: Date.now() - l.at > CHOOSING_MAX ? 'playing' : 'choosing', title: l.title || 'Stremio', showTitle: l.showTitle, season: l.season, episode: l.episode, year: l.year, poster: l.poster }];
   }
   return [{ id: 'stremio', type: 'movie', app: 'stremio', title: 'Stremio', state: 'choosing' }];
+}
+
+// Nuvio playing on the Shield, as a session shaped like Stremio's. Title, episode, year, length,
+// position and poster come from the Shield's Google Cast entity; once TMDB has matched the title
+// by its poster (a moment later), the IMDb id brings Stremio's artwork, synopsis and cast too.
+// The session is marked app 'nuvio': the screens hide Previous / Next episode for it, as those
+// open episodes in Stremio.
+function nuvioSessions() {
+  const e = config.entities;
+  const st = ha.states[e.shield?.alsoCast];
+  const m = nuvio.readCast(st);
+  if (!m) return [];
+  const imdb = nuvio.imdbFor(m);
+  const ep = m.season != null;
+  const pics = metahubPics(imdb);
+  const own = m.posterFile ? tmdbImage(m.posterFile, 'w500') : null;
+  const pos = livePosition(st.attributes, st.state);
+  return [{
+    id: imdb ? (ep ? `${imdb}:${m.season}:${m.episode}` : imdb) : 'nuvio',
+    type: ep ? 'episode' : 'movie', app: 'nuvio', state: m.state,
+    title: ep ? m.episodeTitle || `Episode ${m.episode}` : m.title, showTitle: ep ? m.title : undefined,
+    season: ep ? m.season : undefined, episode: ep ? m.episode : undefined, year: m.year || undefined,
+    viewOffset: pos != null ? Math.round(pos * 1000) : 0,
+    duration: m.duration ? Math.round(m.duration * 1000) : 0,
+    // Nuvio's own poster first (it is the one on the TV), Stremio's artwork once matched.
+    poster: own || pics.poster, posterLarge: own ? tmdbImage(m.posterFile, 'w780') : pics.posterLarge, art: pics.art,
+  }];
 }
 
 // ---------- HTTP ----------
