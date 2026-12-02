@@ -11,6 +11,18 @@ export const NUVIO_APP = 'com.nuvio.app';
 // "S1:E6 – Closing Arguments" (any dash, the title optional).
 const EPISODE = /^S(\d+)\s*:\s*E(\d+)(?:\s*[–—-]\s*(.*))?$/i;
 
+// The line under the title: "S1:E6 – Episode title" for a show, the year for a film.
+function readSubtitle(s) {
+  const t = String(s || '').trim();
+  const ep = EPISODE.exec(t);
+  return {
+    year: !ep && /^(19|20)\d{2}$/.test(t) ? Number(t) : null,
+    season: ep ? Number(ep[1]) : null,
+    episode: ep ? Number(ep[2]) : null,
+    episodeTitle: ep && ep[3] ? ep[3].trim() : null,
+  };
+}
+
 // Nuvio's Cast state as plain facts, or null when Cast isn't showing Nuvio playing or paused.
 export function readCast(st) {
   const a = st?.attributes || {};
@@ -18,21 +30,27 @@ export function readCast(st) {
   if (!/nuvio/i.test(a.app_name || '')) return null;
   const title = String(a.media_title || '').trim();
   if (!title) return null;
-  const artist = String(a.media_artist || '').trim();
-  const ep = EPISODE.exec(artist);
-  const year = !ep && /^(19|20)\d{2}$/.test(artist) ? Number(artist) : null;
+  const { year, season, episode, episodeTitle } = readSubtitle(a.media_artist);
   // TMDB's poster file, from "https://image.tmdb.org/t/p/w500/abc.jpg".
   const posterFile = /^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+(\/[\w-]+\.(?:jpg|png))$/i.exec(a.entity_picture || '')?.[1] || null;
   return {
     state: st.state === 'paused' ? 'paused' : 'playing',
     title,
-    year,
-    season: ep ? Number(ep[1]) : null,
-    episode: ep ? Number(ep[2]) : null,
-    episodeTitle: ep && ep[3] ? ep[3].trim() : null,
+    year, season, episode, episodeTitle,
     duration: Number(a.media_duration) > 0 ? Number(a.media_duration) : null,
     posterFile,
   };
+}
+
+// When Nuvio doesn't publish to Cast (seen 2 Dec, resuming a film), Android's media session over
+// ADB still names it: { title, artist (the subtitle, or null), state, pos } from shieldTitlePoll.
+// It has no length and no poster, so no ends-at, poster or TMDB match: the title, play state and
+// how far in only.
+export function readAdb(meta) {
+  if (!meta || !['playing', 'paused'].includes(meta.state)) return null;
+  const title = String(meta.title || '').trim();
+  if (!title || title === 'null') return null;
+  return { state: meta.state, title, ...readSubtitle(meta.artist), duration: null, posterFile: null };
 }
 
 // The IMDb id for what Nuvio is playing: '' while it is being looked up or when TMDB has no

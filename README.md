@@ -276,7 +276,10 @@ separate page laid out for phones; the wall panel is unchanged.
   from the Shield's Google Cast entity (`media_player.shield_3`), and pause and −10 / +30 go
   through it too. With `tmdb_api_key` set, the panel finds the title's IMDb id on TMDB by name,
   confirmed by Nuvio's poster, which adds the artwork, About and Cast. Previous / Next episode
-  stay hidden for Nuvio, as they open episodes in Stremio.
+  stay hidden for Nuvio, as they open episodes in Stremio. When Nuvio doesn't publish to Cast
+  (it sometimes doesn't, e.g. when resuming), the panel falls back to Android's media session
+  over ADB: the title, playing or paused and how far in, without the length, poster or extras;
+  pause and −10 / +30 then go as remote keys.
 - For a Stremio show, **Previous** and **Next** episode (across seasons) sit under the card. Two
   taps, as it ends what's on. It opens the episode like Watch does: the stream list comes up, or
   the first stream plays with auto-play on (which may not be the same source as now; Stremio's
