@@ -1,6 +1,7 @@
 // Talking to the panel server: JSON fetches, actions, and a live store fed by the SSE stream.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { adbTrusted } from './streamer.mjs';
 
 export async function get(path) {
   const r = await fetch(path);
@@ -186,6 +187,7 @@ export function castVideo(cast) {
   if (!cast || !['playing', 'paused'].includes(cast.state)) return false;
   const a = cast.attributes || {};
   if (a.media_content_type === 'music') return false;
+  if (!adbTrusted(cast)) return false;
   return !/music assistant|spotify/i.test(a.app_name || '');
 }
 
