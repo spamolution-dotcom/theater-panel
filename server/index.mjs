@@ -204,9 +204,9 @@ const EXTERNAL_PLAYERS = /^(com\.brouken\.player|com\.mxtech\.videoplayer|org\.v
 // YouTube apps on the Shield whose media session gives the video's title and channel: SmartTube
 // (both packages) and TizenTube.
 const YOUTUBE_APPS = /^(org\.smarttube|com\.teamsmart\.videomanager|io\.gh\.reisxd\.tizentube)/;
-// Apps whose media session gives what's playing: Stremio, the YouTube apps above by title and
-// channel, and the external players above.
-const SESSION_APPS = new RegExp(`^(com\\.stremio\\.one)|${YOUTUBE_APPS.source}|${EXTERNAL_PLAYERS.source}`);
+// Apps whose media session gives what's playing: Stremio, Nuvio (used when it isn't on Cast), the
+// YouTube apps above by title and channel, and the external players above.
+const SESSION_APPS = new RegExp(`^(com\\.stremio\\.one|${nuvio.NUVIO_APP.replace(/\./g, '\\.')})|${YOUTUBE_APPS.source}|${EXTERNAL_PLAYERS.source}`);
 function shieldTitlePoll() {
   const e = config.entities;
   const adb = e.shield?.cast;
@@ -398,13 +398,19 @@ function streamerSessions() {
 function nuvioSessions() {
   const e = config.entities;
   const st = ha.states[e.shield?.alsoCast];
-  const m = nuvio.readCast(st);
-  if (!m) return [];
+  let m = nuvio.readCast(st);
+  let pos = m ? livePosition(st.attributes, st.state) : null;
+  // Not on Cast: Android's media session over ADB (title, play state, position; no length or poster).
+  if (!m) {
+    const s = shieldMeta && shieldMeta.pkg === nuvio.NUVIO_APP && Date.now() - shieldMeta.at < 30e3 ? shieldMeta : null;
+    m = nuvio.readAdb(s);
+    if (!m) return [];
+    pos = s.pos + (m.state === 'playing' ? (Date.now() - s.at) / 1000 : 0);
+  }
   const imdb = nuvio.imdbFor(m);
   const ep = m.season != null;
   const pics = metahubPics(imdb);
   const own = m.posterFile ? tmdbImage(m.posterFile, 'w500') : null;
-  const pos = livePosition(st.attributes, st.state);
   return [{
     id: imdb ? (ep ? `${imdb}:${m.season}:${m.episode}` : imdb) : 'nuvio',
     type: ep ? 'episode' : 'movie', app: 'nuvio', state: m.state,
